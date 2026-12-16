@@ -91,8 +91,7 @@
     $('only-hundos').addEventListener('change', loadData);
     $('pokemon-filter').addEventListener('input', () => {
       const hasSearch = searchTerms($('pokemon-filter').value).length > 0;
-      $('only-hundos').checked = !hasSearch;
-      state.searchIds = []; state.globalHundos = !hasSearch; render();
+      state.searchIds = []; state.globalHundos = !hasSearch && $('only-hundos').checked; render();
     });
     $('pokemon-filter').addEventListener('keydown', (event) => { if (event.key === 'Enter') loadData(); });
   }
@@ -144,8 +143,7 @@
         hundos: String($('only-hundos').checked),
       });
       const terms = searchTerms($('pokemon-filter').value);
-      state.globalHundos = terms.length === 0;
-      if (state.globalHundos) $('only-hundos').checked = true;
+      state.globalHundos = terms.length === 0 && $('only-hundos').checked;
       state.searchIds = [];
       if (terms.length) {
         $('search-submit').disabled = true;
@@ -192,9 +190,8 @@
 
   function render() {
     const queries = searchTerms($('pokemon-filter').value).map((term) => term.replace(/^#/, '').toLowerCase());
-    const globalHundos = searchTerms($('pokemon-filter').value).length === 0;
+    const globalHundos = searchTerms($('pokemon-filter').value).length === 0 && $('only-hundos').checked;
     state.globalHundos = globalHundos;
-    if (globalHundos) $('only-hundos').checked = true;
     const onlyHundos = globalHundos || $('only-hundos').checked;
     const minimumLevel = Number($('minimum-level').value) || 0;
     document.querySelectorAll('.sort-option').forEach((button) => {
@@ -211,7 +208,7 @@
         && (globalHundos || row.level >= minimumLevel)
         && (!queries.length || queries.some((query) => String(row.pokemonId).includes(query) || row.species.toLowerCase().includes(query) || state.searchIds.includes(row.pokemonId))));
     const activeCity = CITIES.find((item) => item.key === state.activeCity);
-    $('only-hundos').disabled = globalHundos;
+    $('only-hundos').disabled = false;
     $('radius-label').textContent = globalHundos ? 'Global' : `${state.radius} km`;
     $('radius-options').classList.toggle('disabled', globalHundos);
     $('radius-range').disabled = globalHundos;
