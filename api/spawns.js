@@ -18,8 +18,9 @@ function distanceKm(a, b) {
 async function credentials() {
   const session = process.env.POKECOORDS_SESSION_TOKEN?.replace(/[\r\n]+/g, '').trim();
   if (!session) return null;
+  // Admite el valor suelto de session_token o la línea de cookies completa.
   const base = {
-    Cookie: `session_token=${session}`,
+    Cookie: session.includes('=') ? session.replace(/^cookie:\s*/i, '') : `session_token=${session}`,
     Accept: 'application/json',
     'Content-Type': 'application/json',
     'x-language': 'en',
