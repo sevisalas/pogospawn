@@ -12,17 +12,23 @@ function distanceKm(a, b) {
   return 2 * EARTH_KM * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 
-function credentials() {
-  const bearer = process.env.POKECOORDS_BEARER_TOKEN;
-  const session = process.env.POKECOORDS_SESSION_TOKEN;
-  if (!bearer || !session) return null;
-  return {
-    Authorization: `Bearer ${bearer}`,
+// PokéCoords usa la cookie de sesión solo para pedir una clave temporal
+// (access_token) en /auth/refresh-token, igual que hace su web. Se pide una
+// nueva en cada búsqueda para no depender de una clave fija que caduca.
+async function credentials() {
+  const session = process.env.POKECOORDS_SESSION_TOKEN?.replace(/[\r\n]+/g, '').trim();
+  if (!session) return null;
+  const base = {
     Cookie: `session_token=${session}`,
     Accept: 'application/json',
     'Content-Type': 'application/json',
     'x-language': 'en',
   };
+  const refresh = await fetch(`${API}/auth/refresh-token`, { method: 'POST', headers: base, body: '{}' });
+  if (!refresh.ok) return { refreshStatus: refresh.status };
+  const data = await refresh.json().catch(() => ({}));
+  if (!data.access_token) return { refreshStatus: 'sin access_token' };
+  return { headers: { ...base, Authorization: `Bearer ${data.access_token}` } };
 }
 
 module.exports = async function handler(req, res) {
@@ -50,12 +56,15 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ error: 'El nivel mínimo debe estar entre 0 y 35.' });
   }
 
-  const headers = credentials();
-  if (!headers) {
-    return res.status(503).json({ error: 'Falta configurar el acceso de PokéCoords en Vercel.' });
-  }
-
   try {
+    const auth = await credentials();
+    if (!auth) {
+      return res.status(503).json({ error: 'Falta configurar el acceso de PokéCoords en Vercel.' });
+    }
+    if (!auth.headers) {
+      return res.status(502).json({ error: `La cookie de sesión de PokéCoords no es válida o ha caducado (renovación: ${auth.refreshStatus}).` });
+    }
+    const { headers } = auth;
     const globalHundos = onlyHundos && pokemonIds.length === 0;
     // El HAR contiene este filtro para búsquedas por especie y el filtro
     // permanente para hundos. La combinación de hundos y radio es una inferencia.
