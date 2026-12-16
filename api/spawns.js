@@ -58,15 +58,22 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const auth = await credentials();
-    if (!auth) {
-      return res.status(503).json({ error: 'Falta configurar el acceso de PokéCoords en Vercel.' });
-    }
-    if (!auth.headers) {
-      return res.status(502).json({ error: `La cookie de sesión de PokéCoords no es válida o ha caducado (renovación: ${auth.refreshStatus}).` });
-    }
-    const { headers } = auth;
     const globalHundos = onlyHundos && pokemonIds.length === 0;
+    // Sin sesión, PokéCoords permite: hundos globales (worldwide) y los ~100
+    // Pokémon más cercanos a un punto (nearby, ignora radio y especie).
+    // Solo la búsqueda por especie exige sesión.
+    const nearbyOnly = pokemonIds.length === 0 && !globalHundos;
+    let headers = { Accept: 'application/json', 'Content-Type': 'application/json' };
+    if (pokemonIds.length) {
+      const auth = await credentials();
+      if (!auth) {
+        return res.status(503).json({ error: 'Falta configurar el acceso de PokéCoords en Vercel.' });
+      }
+      if (!auth.headers) {
+        return res.status(502).json({ error: `La búsqueda por Pokémon necesita una sesión válida de PokéCoords (renovación: ${auth.refreshStatus}).` });
+      }
+      headers = auth.headers;
+    }
     // El HAR contiene este filtro para búsquedas por especie y el filtro
     // permanente para hundos. La combinación de hundos y radio es una inferencia.
     const body = {
@@ -85,10 +92,10 @@ module.exports = async function handler(req, res) {
     }
     if (pokemonIds.length) body.selected_dex = [...new Set(pokemonIds)];
 
-    const response = await fetch(`${API}/pokemon/worldwide`, {
+    const response = await fetch(`${API}/pokemon/${nearbyOnly ? 'nearby' : 'worldwide'}`, {
       method: 'POST',
       headers,
-      body: JSON.stringify(body),
+      body: JSON.stringify(nearbyOnly ? { latitude: lat, longitude: lon } : body),
     });
     if (!response.ok) {
       const detail = response.status === 401 || response.status === 403
